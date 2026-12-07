@@ -1,109 +1,20 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
-import { ChatMistralAI } from "@langchain/mistralai";
-import { HumanMessage, SystemMessage, AIMessage } from "@langchain/core/messages";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { AlertCircle, Send, Trash2, Copy, Check, Sparkles, RefreshCw } from 'lucide-react';
-import portfolioData from '../data/portfolio.json';
 
-function escapeHtml(unsafe) {
-  return unsafe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-function simpleMarkdownToHtml(md) {
-  if (!md) return '';
-  md = md.replace(/\r\n/g, '\n');
-  md = escapeHtml(md);
-
-  md = md.replace(/```([\s\S]*?)```/g, (m, code) => {
-    return `<pre class="chat-pre"><code>${code}</code></pre>`;
-  });
-
-  md = md.replace(/^######\s*(.+)$/gm, '<h6>$1</h6>');
-  md = md.replace(/^#####\s*(.+)$/gm, '<h5>$1</h5>');
-  md = md.replace(/^####\s*(.+)$/gm, '<h4>$1</h4>');
-  md = md.replace(/^###\s*(.+)$/gm, '<h3>$1</h3>');
-  md = md.replace(/^##\s*(.+)$/gm, '<h2>$1</h2>');
-  md = md.replace(/^#\s*(.+)$/gm, '<h1>$1</h1>');
-
-  md = md.replace(/^---$/gm, '<hr />');
-
-  const lines = md.split('\n');
-  for (let i = 0; i < lines.length - 1; i++) {
-    if (lines[i].includes('|') && /^\s*\|?\s*[-:]+/.test(lines[i + 1])) {
-      let j = i;
-      const tableLines = [];
-      while (j < lines.length && lines[j].includes('|')) {
-        tableLines.push(lines[j]);
-        j++;
-      }
-      const header = tableLines[0].split('|').map(s => s.trim()).filter(Boolean);
-      const rows = tableLines.slice(2).map(r => r.split('|').map(c => c.trim()).filter(Boolean));
-      let tableHtml = '<table class="chat-table"><thead><tr>' + header.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';
-      rows.forEach(r => {
-        tableHtml += '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>';
-      });
-      tableHtml += '</tbody></table>';
-      lines.splice(i, tableLines.length, tableHtml);
-    }
-  }
-  md = lines.join('\n');
-
-  md = md.replace(/(^|\n)([ \t]*[-\*]\s+.+(\n|$))+/g, (m) => {
-    const items = m.trim().split(/\n/).map(l => l.replace(/^[ \t]*[-\*]\s+/, '').trim());
-    return '<ul>' + items.map(i => `<li>${i}</li>`).join('') + '</ul>';
-  });
-
-  md = md.replace(/(^|\n)([ \t]*\d+\.\s+.+(\n|$))+/g, (m) => {
-    const items = m.trim().split(/\n/).map(l => l.replace(/^[ \t]*\d+\.\s+/, '').trim());
-    return '<ol>' + items.map(i => `<li>${i}</li>`).join('') + '</ol>';
-  });
-
-  md = md.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  md = md.replace(/\*(.+?)\*/g, '<em>$1</em>');
-  md = md.replace(/`([^`]+)`/g, '<code class="chat-inline-code">$1</code>');
-  md = md.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-
-  md = md.split('\n\n').map(block => {
-    if (/^<\/?(h\d|ul|ol|table|pre|blockquote|hr)/.test(block.trim())) return block;
-    return '<p>' + block.replace(/\n/g, '<br/>') + '</p>'; 
-  }).join('\n');
-
-  return md;
-}
 
 const ChatAI = () => {
-  const getApiKey = () => {
-    let key = process.env.MISTRAL_API_KEY || '';
-    if (!key) {
-      key = portfolioData?.chatbot?.apiKey || '';
-    }
-    if (key.startsWith('AIzaSy')) {
-      return key;
-    }
-    try {
-      const decoded = atob(key);
-      return decoded;
-    } catch (e) {
-      // ignore decoding error
-    }
-    return key;
-  };
-
-  const API_KEY = getApiKey();
-
-  const [resumeContent] = useState(portfolioData?.chatbot?.resume_content || '');
+  const endpoint = import.meta.env.DEV
+    ? `${import.meta.env.BASE_URL}api/chat`
+    : import.meta.env.VITE_CHAT_API_URL;
 
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState(() => {
     try {
       const raw = sessionStorage.getItem('chat_ai_history');
-      return raw ? JSON.parse(raw) : [];
+      return raw ? JSON.parse(raw).filter(m => !m.isTyping) : [];
     } catch (e) {
       return [];
     }
@@ -122,11 +33,11 @@ const ChatAI = () => {
   }, [messages]);
 
   const clearChat = useCallback(() => {
-    if (!confirm('Clear chat history? This action cannot be undone.')) return;
+    if (isLoading || !confirm('Clear chat history? This action cannot be undone.')) return;
     setMessages([]);
     setError(null);
     sessionStorage.removeItem('chat_ai_history');
-  }, []);
+  }, [isLoading]);
 
   const copyToClipboard = useCallback(async (text, index) => {
     try {
@@ -139,8 +50,8 @@ const ChatAI = () => {
   }, []);
 
   const sendToAI = async (question) => {
-    if (!API_KEY) {
-      setError('API key not configured.');
+    if (!endpoint) {
+      setError('Chat service is not configured. Set VITE_CHAT_API_URL and redeploy.');
       return;
     }
 
@@ -154,42 +65,35 @@ const ChatAI = () => {
         { role: 'assistant', content: '', time: Date.now(), isTyping: true },
       ]);
 
-      const model = new ChatMistralAI({
-        model: portfolioData?.chatbot?.model || "mistral-large-2407",
-        maxOutputTokens: 2048,
-        apiKey: API_KEY,
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [...messages.filter(m => m.content && !m.isTyping).slice(-6), { role: 'user', content: question }].map(({role, content}) => ({role, content})) })
       });
-
-      const systemPrompt = `You are the expert to explain the employee's resume for the user asked question.\n\nCurrent Date and time: ${new Date().toLocaleString()} \n\nResume: ${resumeContent}`;
-      
-      const promptMessages = [
-        new SystemMessage(systemPrompt),
-        ...messages.filter(m => m.content && !m.isTyping).map((m) => {
-          if (m.role === 'user') {
-            return new HumanMessage(m.content);
-          } else {
-            return new AIMessage(m.content);
-          }
-        }),
-        new HumanMessage(question)
-      ];
-
-      const stream = await model.stream(promptMessages);
-
-      let fullText = '';
-      for await (const chunk of stream) {
-        fullText += chunk.content;
-        setMessages((prev) => {
-          const copy = [...prev];
-          for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === 'assistant' && copy[i].isTyping) {
-              copy[i] = { ...copy[i], content: fullText };
-              break;
-            }
-          }
-          return copy;
-        });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const message = typeof data.error === 'string' ? data.error : data.error?.message;
+        throw new Error(message || `Chat service error (${response.status})`);
       }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '', fullText = '';
+      while (true) {
+        const {done, value} = await reader.read();
+        buffer += done ? decoder.decode() + '\n' : decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          const delta = JSON.parse(data).choices?.[0]?.delta?.content;
+          if (typeof delta === 'string') fullText += delta;
+        }
+        setMessages(prev => prev.map(m => m.isTyping ? {...m, content: fullText} : m));
+        if (done) break;
+      }
+      if (!fullText) throw new Error('The AI returned an empty response.');
 
       setMessages((prev) => {
         const copy = [...prev];
@@ -356,7 +260,7 @@ const ChatAI = () => {
                 </div>
               </div>
             ) : (
-              messages.map((m, idx) => (
+              messages.filter((m) => m.role !== 'system').map((m, idx) => (
                 <div key={idx} className={`flex items-start gap-3 sm:gap-4 message-appear ${m.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
                   <Avatar className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 shadow-lg ring-2 ring-slate-900">
                     <AvatarFallback className={`flex items-center justify-center ${m.role === 'user' ? 'bg-gradient-to-br from-indigo-500 to-purple-600' : 'bg-slate-800 border border-slate-700'}`}>
@@ -379,7 +283,7 @@ const ChatAI = () => {
                       {m.role === 'assistant' ? (
                         <div className="chat-markdown text-[14px] sm:text-[15px]">
                           {m.content ? (
-                            <div dangerouslySetInnerHTML={{ __html: simpleMarkdownToHtml(m.content) }} />
+                            <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
                           ) : (
                             <div className="thinking-dots py-1">
                               <span className="dot" />

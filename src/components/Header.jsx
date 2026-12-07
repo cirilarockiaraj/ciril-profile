@@ -47,7 +47,7 @@ const Header = () => {
                 key={link.path}
                 to={link.path}
                 className={`text-sm font-medium transition-colors relative group ${
-                  location.pathname === link.path
+                  (location.pathname.replace(/\/$/, "") || "/") === link.path
                     ? 'text-blue-400'
                     : 'text-gray-300 hover:text-white'
                 }`}
@@ -55,7 +55,7 @@ const Header = () => {
                 {link.label}
                 <span
                   className={`absolute -bottom-1 left-0 h-0.5 bg-blue-400 transition-all duration-300 ${
-                    location.pathname === link.path ? 'w-full' : 'w-0 group-hover:w-full'
+                    (location.pathname.replace(/\/$/, "") || "/") === link.path ? 'w-full' : 'w-0 group-hover:w-full'
                   }`}
                 />
               </Link>
@@ -83,7 +83,7 @@ const Header = () => {
                 to={link.path}
                 onClick={() => setIsOpen(false)}
                 className={`block py-2 px-4 rounded-lg transition-colors ${
-                  location.pathname === link.path
+                  (location.pathname.replace(/\/$/, "") || "/") === link.path
                     ? 'bg-blue-500 text-white'
                     : 'text-gray-300 hover:bg-slate-800 hover:text-white'
                 }`}

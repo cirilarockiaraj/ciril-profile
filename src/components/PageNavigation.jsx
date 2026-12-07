@@ -19,7 +19,7 @@ const PageNavigation = () => {
   ];
 
   // Find current page index
-  const currentIndex = pages.findIndex(page => page.path === location.pathname);
+  const currentIndex = pages.findIndex(page => page.path === (location.pathname.replace(/\/$/, "") || "/"));
   
   // Don't show navigation on NotFound page or if current page not found
   if (currentIndex === -1) {

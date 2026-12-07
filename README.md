@@ -1,70 +1,59 @@
-# Getting Started with Create React App
+# Ciril Arockiaraj S — Portfolio (React + Vite)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Existing portfolio UI migrated from Create React App/CRACO to Vite. React Router now has a single BrowserRouter with the GitHub Pages base path `/ciril-profile/`. All seven pages are retained. Old `#/about` style bookmarks are converted to clean paths. The build generates HTML entry files for each route so direct access and refresh work on GitHub Pages. These are SPA entry files, not server-rendered page content.
 
-## Available Scripts
+## Prerequisites
 
-In the project directory, you can run:
+Node.js 22+ and npm. The original CRA lockfiles were removed; `npm install` generates a fresh Vite-compatible lockfile. Commit the new lockfile after verifying the build.
 
-### `npm start`
+## Local setup
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```bash
+npm install
+npm run dev
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+Open http://localhost:5173/ciril-profile/.
 
-### `npm test`
+## AI resume assistant (optional local service)
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+The system prompt is constructed on the server using `public/resume.md` (the sole resume context for chat). The server reads the file on every local request; the Cloudflare Worker bundles it at deployment, so redeploy the Worker when the resume changes. The existing visual resume and project cards still use `src/data/portfolio.json`; they are not automatically synchronized.
 
-### `npm run build`
+Copy `.env.server.example` to `.env.server` and set GROQ_API_KEY to a key from the Groq console. Never commit this file. The original archive contained client-accessible AI credentials (including an encoded key); rotate/revoke any original exposed credentials. Do not use a VITE_ variable for a secret.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```bash
+npm run api
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+In another terminal run `npm run dev`. Vite proxies chat to the local service. Chat continues to use streaming, history, copy and clear features. If the AI service is not configured, all other portfolio pages still work. Local origin defaults to port 5173; update ALLOWED_ORIGINS for another port.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+## GitHub Pages production deployment
 
-### `npm run eject`
+Optional AI backend: deploy the included Cloudflare Worker first. Authenticate using `npx wrangler login`, then:
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+```bash
+npx wrangler secret put GROQ_API_KEY
+npm run api:deploy
+```
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Copy `.env.example` to `.env` and set `VITE_CHAT_API_URL` to your deployed HTTPS Worker URL plus `/api/chat`. This value is public, not a secret. Vite adds the endpoint origin to the Content Security Policy. The Worker permits the existing GitHub Pages origin. The default Groq model is `openai/gpt-oss-20b`. Set `GROQ_MODEL` in `.env.server` for local development or in `wrangler.toml` for the Worker. Before making the chat public, configure server-side rate limiting/bot protection and provider spend limits; CORS is not authentication and does not prevent direct calls or abuse. No live deployment or provider call was performed.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+```bash
+npm run build
+npm run preview
+npm run deploy
+```
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+GitHub repository Settings → Pages → Deploy from a branch → `gh-pages` / `(root)`. The output directory is `dist`, not `build`. The deploy command includes `.nojekyll`. Set up the git remote if using a fresh extracted folder.
 
-## Learn More
+Generated pages: `/ciril-profile/`, `/about/`, `/projects/`, `/skills/`, `/resume/`, `/chat/`, `/contact/` (all under the portfolio base). `dist/404.html` supplies a fallback for unknown URLs. The sitemap uses the actual generated trailing-slash paths. Route-specific titles, descriptions and canonical URLs are included. Google verification is retained. This improves crawlability but does not guarantee indexing. Submit `https://cirilarockiaraj.github.io/ciril-profile/sitemap.xml` to Search Console.
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+## Tests
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+```bash
+npm test
+```
 
-### Code Splitting
+Tests cover the actual resume prompt, streaming proxy, invalid roles, missing credentials and disallowed origins, and route metadata. The migration removes Emergent/CRA-only visual-editor and rrweb session-recording scripts from production HTML. Existing EmailJS contact form and external resume PDF URL remain unchanged. Verify these integrations after deployment.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Dependency installation, full Vite build, browser and live API testing were not possible in the preparation environment because npm registry DNS/network was unavailable.
