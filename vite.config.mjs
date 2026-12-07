@@ -6,8 +6,14 @@ export default defineConfig(({mode}) => {
   const endpoint = env.VITE_CHAT_API_URL;
   let origin = '';
   if (endpoint) {
-    const url = new URL(endpoint);
-    if (url.protocol !== 'https:') throw new Error('VITE_CHAT_API_URL must be HTTPS');
+    const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+    if (
+      !url || url.protocol !== 'https:' || url.pathname !== '/api/chat' ||
+      url.username || url.password || url.search || url.hash ||
+      url.hostname === 'groq.com' || url.hostname.endsWith('.groq.com')
+    ) {
+      throw new Error('VITE_CHAT_API_URL must be your deployed chat backend URL ending in /api/chat.');
+    }
     origin = url.origin;
   }
   return {
